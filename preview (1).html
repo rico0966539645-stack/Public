@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>提醒鬧鐘</title>
+<link rel="manifest" href="manifest.json">
+
+<style>
+body{
+  font-family: Arial;
+  text-align:center;
+  padding:30px;
+  background:#f2f2f2;
+}
+
+input,button{
+  padding:12px;
+  font-size:18px;
+  margin:8px;
+}
+
+button{
+  cursor:pointer;
+}
+
+.alarm-item{
+  background:white;
+  padding:15px;
+  margin:10px auto;
+  max-width:320px;
+  border-radius:12px;
+  box-shadow:0 4px 8px rgba(0,0,0,0.1);
+}
+</style>
+</head>
+
+<body>
+
+<h1>⏰ 每日鬧鐘</h1>
+
+<input type="time" id="alarmTime">
+<input type="text" id="alarmText" placeholder="提醒內容">
+<br>
+<label>
+  <input type="checkbox" id="repeatDaily" checked>
+  每天重複
+</label>
+<br>
+<button onclick="setAlarm()">設定鬧鐘</button>
+
+<div id="alarmList"></div>
+
+<audio id="alarmSound" loop>
+  <source src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg">
+</audio>
+
+<script>
+let alarms = JSON.parse(localStorage.getItem("alarms")) || [];
+let ringing = false;
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("service-worker.js");
+}
+
+document.addEventListener("click", () => {
+  if (Notification.permission !== "granted") {
+    Notification.requestPermission();
+  }
+}, { once: true });
+
+function saveAlarms(){
+  localStorage.setItem("alarms", JSON.stringify(alarms));
+}
+
+function setAlarm(){
+  let time = document.getElementById("alarmTime").value;
+  let text = document.getElementById("alarmText").value || "時間到了！";
+  let repeat = document.getElementById("repeatDaily").checked;
+
+  if(!time){
+    alert("請選擇時間");
+    return;
+  }
+
+  alarms.push({
+    time: time,
+    text: text,
+    repeat: repeat,
+    triggeredToday: false
+  });
+
+  saveAlarms();
+  renderAlarms();
+}
+
+function deleteAlarm(index){
+  alarms.splice(index,1);
+  saveAlarms();
+  renderAlarms();
+}
+
+function stopAlarm(){
+  ringing = false;
+  document.getElementById("alarmSound").pause();
+  document.getElementById("alarmSound").currentTime = 0;
+  alert("鬧鐘已關閉");
+}
+
+function renderAlarms(){
+  let list = document.getElementById("alarmList");
+  list.innerHTML = "";
+
+  alarms.forEach((alarm,index)=>{
+    list.innerHTML += `
+      <div class="alarm-item">
+        <strong>${alarm.time}</strong><br>
+        ${alarm.text}<br>
+        ${alarm.repeat ? "🔁 每天重複" : "一次性"}<br>
+        <button onclick="deleteAlarm(${index})">刪除</button>
+      </div>
+    `;
+  });
+}
+
+function resetDailyTriggers(){
+  let now = new Date();
+  if(now.getHours() === 0 && now.getMinutes() === 0){
+    alarms.forEach(a => a.triggeredToday = false);
+    saveAlarms();
+  }
+}
+
+setInterval(()=>{
+  let now = new Date();
+  let current = now.toTimeString().slice(0,5);
+
+  resetDailyTriggers();
+
+  alarms.forEach((alarm)=>{
+    if(alarm.time === current && !alarm.triggeredToday){
+
+      if(Notification.permission === "granted"){
+        new Notification("⏰ 提醒時間到！",{
+          body: alarm.text,
+          vibrate: [200,100,200,100,400]
+        });
+      }
+
+      if("vibrate" in navigator){
+        navigator.vibrate([200,100,200,100,400]);
+      }
+
+      document.getElementById("alarmSound").play();
+      ringing = true;
+
+      alarm.triggeredToday = true;
+
+      if(!alarm.repeat){
+        alarm.triggeredToday = true;
+      }
+
+      saveAlarms();
+    }
+  });
+
+},1000);
+
+renderAlarms();
+</script>
+
+<br>
+<button onclick="stopAlarm()">停止鬧鐘</button>
+
+</body>
+</html>
